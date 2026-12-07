@@ -1,0 +1,66 @@
+/* antd (CSS-in-JS, layer "antd") nằm giữa base và utilities: preflight không phá antd, utility Tailwind vẫn đè được antd. */
+@layer theme, base, antd, components, utilities;
+@import "tailwindcss";
+
+/* Bảng màu nâu hiện đại: kem - cát - caramel - ca cao - espresso. */
+@theme {
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-heading), ui-serif, Georgia, serif;
+
+  --color-cream: #faf6f1;
+  --color-sand: #f2e9de;
+  --color-line: #e7dacb;
+  --color-latte: #d9c3a9;
+  --color-caramel: #c08a4f;
+  /* Chữ caramel trên nền sáng (≥4.5:1 với cream/white); caramel gốc chỉ dùng cho viền, focus, chữ trên nền tối. */
+  --color-caramel-ink: #96652f;
+  --color-cocoa: #7a4a2a;
+  --color-cocoa-dark: #5e3820;
+  --color-espresso: #2b1d14;
+  --color-roast: #3a281c;
+  --color-muted: #6f5b4c;
+
+  --color-olive: #4d6430;
+  --color-olive-soft: #e9eedc;
+  --color-amber: #8a5a0e;
+  --color-amber-soft: #f8ecd4;
+  --color-brick: #a8432f;
+  --color-brick-soft: #f6e1db;
+  --color-teal: #3d6b6b;
+  --color-teal-soft: #dfeceb;
+
+  /* Landing fine dining: đen ấm - vàng champagne - ngà. */
+  --color-noir: #0c0907;
+  --color-onyx: #16110d;
+  --color-smoke: #2a211b;
+  --color-gold: #c9a56b;
+  --color-gold-soft: #e3cc9f;
+  --color-ivory: #f4ede1;
+
+  --shadow-card: 0 1px 2px rgb(43 29 20 / 0.04), 0 8px 24px -12px rgb(43 29 20 / 0.12);
+  --radius-card: 1rem;
+}
+
+@layer base {
+  html {
+    background: var(--color-cream);
+    color: var(--color-espresso);
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+  ::selection {
+    background: var(--color-latte);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-caramel);
+    outline-offset: 2px;
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}

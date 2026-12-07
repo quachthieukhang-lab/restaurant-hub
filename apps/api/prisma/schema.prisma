@@ -1,0 +1,683 @@
+// Restaurant Hub - Prisma schema
+// Nguồn: docs/restaurant-erd.drawio (6 domain, 39 bảng).
+// Model/field dùng PascalCase/camelCase; tên bảng/cột trong DB giữ nguyên snake_case như ERD.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =============================================================
+// D1 - Identity & Staff
+// =============================================================
+
+model Role {
+  id          Int              @id @default(autoincrement()) @map("role_id")
+  code        String           @unique @map("role_code")
+  name        String           @map("role_name")
+  description String?
+  permissions RolePermission[]
+  employees   Employee[]
+
+  @@map("role")
+}
+
+model Permission {
+  id          Int              @id @default(autoincrement()) @map("permission_id")
+  code        String           @unique @map("permission_code")
+  module      String
+  description String?
+  roles       RolePermission[]
+
+  @@map("permission")
+}
+
+model RolePermission {
+  roleId       Int        @map("role_id")
+  permissionId Int        @map("permission_id")
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permission")
+}
+
+model Branch {
+  id        Int      @id @default(autoincrement()) @map("branch_id")
+  name      String   @map("branch_name")
+  address   String
+  phone     String?
+  openTime  DateTime @map("open_time") @db.Time(0)
+  closeTime DateTime @map("close_time") @db.Time(0)
+  isActive  Boolean  @default(true) @map("is_active")
+
+  employees      Employee[]
+  shifts         Shift[]
+  areas          Area[]
+  reservations   Reservation[]
+  menuItems      BranchMenuItem[]
+  orders         Order[]
+  inventories    Inventory[]
+  purchaseOrders PurchaseOrder[]
+  stockMovements StockMovement[]
+
+  @@map("branch")
+}
+
+model Employee {
+  id           Int      @id @default(autoincrement()) @map("employee_id")
+  branchId     Int      @map("branch_id")
+  roleId       Int      @map("role_id")
+  code         String   @unique @map("employee_code")
+  fullName     String   @map("full_name")
+  phone        String   @unique
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  /// Tăng khi đổi mật khẩu / đăng xuất mọi thiết bị: token phiên mang số cũ bị từ chối.
+  sessionVersion Int    @default(0) @map("session_version")
+  hireDate     DateTime @map("hire_date") @db.Date
+  hourlyRate   Decimal  @map("hourly_rate") @db.Decimal(14, 2)
+  status       String   @default("ACTIVE")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  branch Branch @relation(fields: [branchId], references: [id])
+  role   Role   @relation(fields: [roleId], references: [id])
+
+  attendances           Attendance[]
+  confirmedReservations Reservation[]
+  orders                Order[]
+  orderStatusLogs       OrderStatusLog[]
+  payments              Payment[]
+  approvedRefunds       Refund[]
+  purchaseOrders        PurchaseOrder[]
+  stockMovements        StockMovement[]
+
+  @@index([branchId])
+  @@index([roleId])
+  @@map("employee")
+}
+
+model Shift {
+  id        Int      @id @default(autoincrement()) @map("shift_id")
+  branchId  Int      @map("branch_id")
+  name      String   @map("shift_name")
+  startTime DateTime @map("start_time") @db.Time(0)
+  endTime   DateTime @map("end_time") @db.Time(0)
+
+  branch      Branch       @relation(fields: [branchId], references: [id])
+  attendances Attendance[]
+
+  @@index([branchId])
+  @@map("shift")
+}
+
+model Attendance {
+  id         Int       @id @default(autoincrement()) @map("attendance_id")
+  employeeId Int       @map("employee_id")
+  shiftId    Int       @map("shift_id")
+  workDate   DateTime  @map("work_date") @db.Date
+  checkIn    DateTime? @map("check_in")
+  checkOut   DateTime? @map("check_out")
+  status     String
+  note       String?
+
+  employee Employee @relation(fields: [employeeId], references: [id])
+  shift    Shift    @relation(fields: [shiftId], references: [id])
+
+  @@index([employeeId, workDate])
+  @@index([shiftId])
+  @@map("attendance")
+}
+
+// =============================================================
+// D2 - Table & Reservation
+// =============================================================
+
+model Customer {
+  id             Int       @id @default(autoincrement()) @map("customer_id")
+  fullName       String    @map("full_name")
+  phone          String    @unique
+  email          String?
+  birthday       DateTime? @db.Date
+  loyaltyPoints  Int       @default(0) @map("loyalty_points")
+  membershipTier String    @default("STANDARD") @map("membership_tier")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  reservations        Reservation[]
+  orders              Order[]
+  loyaltyTransactions LoyaltyTransaction[]
+
+  @@map("customer")
+}
+
+model Area {
+  id        Int     @id @default(autoincrement()) @map("area_id")
+  branchId  Int     @map("branch_id")
+  name      String  @map("area_name")
+  floor     Int     @default(1)
+  isSmoking Boolean @default(false) @map("is_smoking")
+
+  branch Branch            @relation(fields: [branchId], references: [id])
+  tables RestaurantTable[]
+
+  @@index([branchId])
+  @@map("area")
+}
+
+model RestaurantTable {
+  id          Int    @id @default(autoincrement()) @map("table_id")
+  areaId      Int    @map("area_id")
+  tableNumber String @map("table_number")
+  capacity    Int
+  qrCode      String @unique @map("qr_code")
+  status      String @default("AVAILABLE")
+
+  area         Area               @relation(fields: [areaId], references: [id])
+  reservations ReservationTable[]
+  orders       Order[]
+
+  @@index([areaId])
+  @@map("restaurant_table")
+}
+
+model Reservation {
+  id             Int      @id @default(autoincrement()) @map("reservation_id")
+  branchId       Int      @map("branch_id")
+  customerId     Int      @map("customer_id")
+  confirmedById  Int?     @map("confirmed_by")
+  arrivalTime    DateTime @map("arrival_time")
+  guestCount     Int      @map("guest_count")
+  depositAmount  Decimal  @default(0) @map("deposit_amount") @db.Decimal(14, 2)
+  specialRequest String?  @map("special_request")
+  status         String   @default("PENDING")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  branch      Branch             @relation(fields: [branchId], references: [id])
+  customer    Customer           @relation(fields: [customerId], references: [id])
+  confirmedBy Employee?          @relation(fields: [confirmedById], references: [id])
+  tables      ReservationTable[]
+
+  @@index([branchId, arrivalTime])
+  @@index([customerId])
+  @@map("reservation")
+}
+
+model ReservationTable {
+  reservationId Int @map("reservation_id")
+  tableId       Int @map("table_id")
+
+  reservation Reservation     @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  table       RestaurantTable @relation(fields: [tableId], references: [id])
+
+  @@id([reservationId, tableId])
+  @@map("reservation_table")
+}
+
+// =============================================================
+// D3 - Menu
+// =============================================================
+
+model Category {
+  id        Int     @id @default(autoincrement()) @map("category_id")
+  parentId  Int?    @map("parent_id")
+  name      String  @map("category_name")
+  sortOrder Int     @default(0) @map("sort_order")
+  isActive  Boolean @default(true) @map("is_active")
+
+  parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children  Category[] @relation("CategoryTree")
+  menuItems MenuItem[]
+
+  @@index([parentId])
+  @@map("category")
+}
+
+model MenuItem {
+  id             Int     @id @default(autoincrement()) @map("item_id")
+  categoryId     Int     @map("category_id")
+  sku            String  @unique
+  name           String  @map("item_name")
+  description    String?
+  basePrice      Decimal @map("base_price") @db.Decimal(14, 2)
+  imageUrl       String? @map("image_url")
+  prepTimeMin    Int     @default(0) @map("prep_time_min")
+  kitchenStation String  @map("kitchen_station")
+  isCombo        Boolean @default(false) @map("is_combo")
+  isActive       Boolean @default(true) @map("is_active")
+
+  category       Category                @relation(fields: [categoryId], references: [id])
+  branches       BranchMenuItem[]
+  modifierGroups MenuItemModifierGroup[]
+  comboChildren  ComboItem[]             @relation("ComboParent")
+  includedIn     ComboItem[]             @relation("ComboChild")
+  orderItems     OrderItem[]
+  promotions     PromotionItem[]
+  recipes        Recipe[]
+
+  @@index([categoryId])
+  @@map("menu_item")
+}
+
+model BranchMenuItem {
+  branchId      Int      @map("branch_id")
+  itemId        Int      @map("item_id")
+  priceOverride Decimal? @map("price_override") @db.Decimal(14, 2)
+  isAvailable   Boolean  @default(true) @map("is_available")
+
+  branch Branch   @relation(fields: [branchId], references: [id])
+  item   MenuItem @relation(fields: [itemId], references: [id])
+
+  @@id([branchId, itemId])
+  @@map("branch_menu_item")
+}
+
+model ModifierGroup {
+  id        Int    @id @default(autoincrement()) @map("group_id")
+  name      String @map("group_name")
+  minSelect Int    @default(0) @map("min_select")
+  maxSelect Int    @default(1) @map("max_select")
+
+  options   ModifierOption[]
+  menuItems MenuItemModifierGroup[]
+
+  @@map("modifier_group")
+}
+
+model MenuItemModifierGroup {
+  itemId    Int @map("item_id")
+  groupId   Int @map("group_id")
+  sortOrder Int @default(0) @map("sort_order")
+
+  item  MenuItem      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  group ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, groupId])
+  @@map("menu_item_modifier_group")
+}
+
+model ModifierOption {
+  id         Int     @id @default(autoincrement()) @map("option_id")
+  groupId    Int     @map("group_id")
+  name       String  @map("option_name")
+  extraPrice Decimal @default(0) @map("extra_price") @db.Decimal(14, 2)
+  isDefault  Boolean @default(false) @map("is_default")
+
+  group              ModifierGroup       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  orderItemModifiers OrderItemModifier[]
+
+  @@index([groupId])
+  @@map("modifier_option")
+}
+
+model ComboItem {
+  comboId  Int @map("combo_id")
+  itemId   Int @map("item_id")
+  quantity Int @default(1)
+
+  combo MenuItem @relation("ComboParent", fields: [comboId], references: [id], onDelete: Cascade)
+  item  MenuItem @relation("ComboChild", fields: [itemId], references: [id])
+
+  @@id([comboId, itemId])
+  @@map("combo_item")
+}
+
+// =============================================================
+// D4 - Order & Kitchen
+// =============================================================
+
+model Order {
+  id             Int       @id @default(autoincrement()) @map("order_id")
+  code           String    @unique @map("order_code")
+  branchId       Int       @map("branch_id")
+  tableId        Int?      @map("table_id")
+  customerId     Int?      @map("customer_id")
+  employeeId     Int       @map("employee_id")
+  orderType      String    @map("order_type")
+  guestCount     Int       @default(1) @map("guest_count")
+  subtotal       Decimal   @default(0) @db.Decimal(14, 2)
+  discountAmount Decimal   @default(0) @map("discount_amount") @db.Decimal(14, 2)
+  serviceCharge  Decimal   @default(0) @map("service_charge") @db.Decimal(14, 2)
+  taxAmount      Decimal   @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  totalAmount    Decimal   @default(0) @map("total_amount") @db.Decimal(14, 2)
+  status         String    @default("OPEN")
+  note           String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+  closedAt       DateTime? @map("closed_at")
+
+  branch   Branch           @relation(fields: [branchId], references: [id])
+  table    RestaurantTable? @relation(fields: [tableId], references: [id])
+  customer Customer?        @relation(fields: [customerId], references: [id])
+  employee Employee         @relation(fields: [employeeId], references: [id])
+
+  items               OrderItem[]
+  kitchenTickets      KitchenTicket[]
+  statusLogs          OrderStatusLog[]
+  payments            Payment[]
+  invoice             Invoice?
+  promotions          OrderPromotion[]
+  loyaltyTransactions LoyaltyTransaction[]
+
+  @@index([branchId, createdAt])
+  @@index([tableId])
+  @@index([customerId])
+  @@index([employeeId])
+  @@map("orders")
+}
+
+model KitchenTicket {
+  id             Int       @id @default(autoincrement()) @map("ticket_id")
+  orderId        Int       @map("order_id")
+  kitchenStation String    @map("kitchen_station")
+  ticketNumber   Int       @map("ticket_number")
+  sentAt         DateTime  @default(now()) @map("sent_at")
+  completedAt    DateTime? @map("completed_at")
+
+  order Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  items OrderItem[]
+
+  @@index([orderId])
+  @@map("kitchen_ticket")
+}
+
+model OrderItem {
+  id            Int     @id @default(autoincrement()) @map("order_item_id")
+  orderId       Int     @map("order_id")
+  itemId        Int     @map("item_id")
+  /// Null cho tới khi món được gửi xuống bếp (tạo KITCHEN_TICKET).
+  ticketId      Int?    @map("ticket_id")
+  quantity      Int
+  unitPrice     Decimal @map("unit_price") @db.Decimal(14, 2)
+  lineTotal     Decimal @map("line_total") @db.Decimal(14, 2)
+  note          String?
+  kitchenStatus String  @default("PENDING") @map("kitchen_status")
+  voidReason    String? @map("void_reason")
+
+  order     Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  item      MenuItem            @relation(fields: [itemId], references: [id])
+  ticket    KitchenTicket?      @relation(fields: [ticketId], references: [id])
+  modifiers OrderItemModifier[]
+
+  @@index([orderId])
+  @@index([ticketId])
+  @@index([itemId])
+  @@map("order_item")
+}
+
+model OrderItemModifier {
+  orderItemId Int     @map("order_item_id")
+  optionId    Int     @map("option_id")
+  extraPrice  Decimal @default(0) @map("extra_price") @db.Decimal(14, 2)
+
+  orderItem OrderItem      @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  option    ModifierOption @relation(fields: [optionId], references: [id])
+
+  @@id([orderItemId, optionId])
+  @@map("order_item_modifier")
+}
+
+/// Append-only: chỉ insert, không update/delete.
+model OrderStatusLog {
+  id          Int      @id @default(autoincrement()) @map("log_id")
+  orderId     Int      @map("order_id")
+  changedById Int      @map("changed_by")
+  fromStatus  String?  @map("from_status")
+  toStatus    String   @map("to_status")
+  changedAt   DateTime @default(now()) @map("changed_at")
+
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy Employee @relation(fields: [changedById], references: [id])
+
+  @@index([orderId, changedAt])
+  @@map("order_status_log")
+}
+
+// =============================================================
+// D5 - Payment & Promotion
+// =============================================================
+
+model PaymentMethod {
+  id       Int       @id @default(autoincrement()) @map("method_id")
+  code     String    @unique @map("method_code")
+  name     String    @map("method_name")
+  isActive Boolean   @default(true) @map("is_active")
+  payments Payment[]
+
+  @@map("payment_method")
+}
+
+model Payment {
+  id             Int       @id @default(autoincrement()) @map("payment_id")
+  orderId        Int       @map("order_id")
+  methodId       Int       @map("method_id")
+  employeeId     Int       @map("employee_id")
+  amount         Decimal   @db.Decimal(14, 2)
+  tipAmount      Decimal   @default(0) @map("tip_amount") @db.Decimal(14, 2)
+  transactionRef String?   @map("transaction_ref")
+  status         String    @default("PENDING")
+  paidAt         DateTime? @map("paid_at")
+
+  order    Order         @relation(fields: [orderId], references: [id])
+  method   PaymentMethod @relation(fields: [methodId], references: [id])
+  employee Employee      @relation(fields: [employeeId], references: [id])
+  refunds  Refund[]
+
+  @@index([orderId])
+  @@map("payment")
+}
+
+model Refund {
+  id           Int      @id @default(autoincrement()) @map("refund_id")
+  paymentId    Int      @map("payment_id")
+  approvedById Int      @map("approved_by")
+  amount       Decimal  @db.Decimal(14, 2)
+  reason       String
+  refundedAt   DateTime @default(now()) @map("refunded_at")
+
+  payment    Payment  @relation(fields: [paymentId], references: [id])
+  approvedBy Employee @relation(fields: [approvedById], references: [id])
+
+  @@index([paymentId])
+  @@map("refund")
+}
+
+model Invoice {
+  id            Int      @id @default(autoincrement()) @map("invoice_id")
+  orderId       Int      @unique @map("order_id")
+  invoiceNumber String   @unique @map("invoice_number")
+  taxCode       String?  @map("tax_code")
+  companyName   String?  @map("company_name")
+  vatAmount     Decimal  @map("vat_amount") @db.Decimal(14, 2)
+  issuedAt      DateTime @default(now()) @map("issued_at")
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@map("invoice")
+}
+
+model Promotion {
+  id             Int      @id @default(autoincrement()) @map("promotion_id")
+  code           String   @unique
+  name           String   @map("promotion_name")
+  discountType   String   @map("discount_type")
+  discountValue  Decimal  @map("discount_value") @db.Decimal(14, 2)
+  minOrderAmount Decimal  @default(0) @map("min_order_amount") @db.Decimal(14, 2)
+  maxDiscount    Decimal? @map("max_discount") @db.Decimal(14, 2)
+  usageLimit     Int?     @map("usage_limit")
+  usedCount      Int      @default(0) @map("used_count")
+  startAt        DateTime @map("start_at")
+  endAt          DateTime @map("end_at")
+  isActive       Boolean  @default(true) @map("is_active")
+
+  orders OrderPromotion[]
+  items  PromotionItem[]
+
+  @@map("promotion")
+}
+
+model OrderPromotion {
+  orderId         Int     @map("order_id")
+  promotionId     Int     @map("promotion_id")
+  discountApplied Decimal @map("discount_applied") @db.Decimal(14, 2)
+
+  order     Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  promotion Promotion @relation(fields: [promotionId], references: [id])
+
+  @@id([orderId, promotionId])
+  @@map("order_promotion")
+}
+
+model PromotionItem {
+  promotionId Int @map("promotion_id")
+  itemId      Int @map("item_id")
+
+  promotion Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  item      MenuItem  @relation(fields: [itemId], references: [id])
+
+  @@id([promotionId, itemId])
+  @@map("promotion_item")
+}
+
+/// Append-only: points dương = tích điểm, âm = đổi điểm.
+model LoyaltyTransaction {
+  id         Int      @id @default(autoincrement()) @map("loyalty_tx_id")
+  customerId Int      @map("customer_id")
+  orderId    Int?     @map("order_id")
+  points     Int
+  txType     String   @map("tx_type")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [customerId], references: [id])
+  order    Order?   @relation(fields: [orderId], references: [id])
+
+  @@index([customerId, createdAt])
+  @@map("loyalty_transaction")
+}
+
+// =============================================================
+// D6 - Inventory & Purchasing
+// =============================================================
+
+model Ingredient {
+  id            Int     @id @default(autoincrement()) @map("ingredient_id")
+  code          String  @unique @map("ingredient_code")
+  name          String  @map("ingredient_name")
+  unit          String
+  costPerUnit   Decimal @map("cost_per_unit") @db.Decimal(14, 2)
+  shelfLifeDays Int?    @map("shelf_life_days")
+  isActive      Boolean @default(true) @map("is_active")
+
+  recipes        Recipe[]
+  inventories    Inventory[]
+  purchaseItems  PurchaseItem[]
+  stockMovements StockMovement[]
+
+  @@map("ingredient")
+}
+
+model Recipe {
+  itemId           Int     @map("item_id")
+  ingredientId     Int     @map("ingredient_id")
+  quantityRequired Decimal @map("quantity_required") @db.Decimal(12, 3)
+  wasteRate        Decimal @default(0) @map("waste_rate") @db.Decimal(5, 4)
+
+  item       MenuItem   @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@id([itemId, ingredientId])
+  @@map("recipe")
+}
+
+model Inventory {
+  branchId        Int      @map("branch_id")
+  ingredientId    Int      @map("ingredient_id")
+  quantityOnHand  Decimal  @default(0) @map("quantity_on_hand") @db.Decimal(12, 3)
+  minStock        Decimal  @default(0) @map("min_stock") @db.Decimal(12, 3)
+  reorderQuantity Decimal  @default(0) @map("reorder_quantity") @db.Decimal(12, 3)
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  branch     Branch     @relation(fields: [branchId], references: [id])
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+
+  @@id([branchId, ingredientId])
+  @@map("inventory")
+}
+
+model Supplier {
+  id          Int     @id @default(autoincrement()) @map("supplier_id")
+  name        String  @map("supplier_name")
+  taxCode     String? @map("tax_code")
+  contactName String? @map("contact_name")
+  phone       String?
+  email       String?
+  address     String?
+  isActive    Boolean @default(true) @map("is_active")
+
+  purchaseOrders PurchaseOrder[]
+
+  @@map("supplier")
+}
+
+model PurchaseOrder {
+  id           Int       @id @default(autoincrement()) @map("purchase_id")
+  poNumber     String    @unique @map("po_number")
+  supplierId   Int       @map("supplier_id")
+  branchId     Int       @map("branch_id")
+  employeeId   Int       @map("employee_id")
+  expectedDate DateTime? @map("expected_date") @db.Date
+  totalAmount  Decimal   @default(0) @map("total_amount") @db.Decimal(14, 2)
+  status       String    @default("DRAFT")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  receivedAt   DateTime? @map("received_at")
+
+  supplier Supplier       @relation(fields: [supplierId], references: [id])
+  branch   Branch         @relation(fields: [branchId], references: [id])
+  employee Employee       @relation(fields: [employeeId], references: [id])
+  items    PurchaseItem[]
+
+  @@index([supplierId])
+  @@index([branchId])
+  @@map("purchase_order")
+}
+
+model PurchaseItem {
+  purchaseId       Int       @map("purchase_id")
+  ingredientId     Int       @map("ingredient_id")
+  quantityOrdered  Decimal   @map("quantity_ordered") @db.Decimal(12, 3)
+  quantityReceived Decimal   @default(0) @map("quantity_received") @db.Decimal(12, 3)
+  unitPrice        Decimal   @map("unit_price") @db.Decimal(14, 2)
+  expiryDate       DateTime? @map("expiry_date") @db.Date
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  ingredient    Ingredient    @relation(fields: [ingredientId], references: [id])
+
+  @@id([purchaseId, ingredientId])
+  @@map("purchase_item")
+}
+
+/// Append-only: mọi biến động kho (nhập, xuất bán, hủy, điều chỉnh).
+/// reference_type/reference_id trỏ tới chứng từ gốc (PURCHASE_ORDER, ORDERS...).
+model StockMovement {
+  id            Int      @id @default(autoincrement()) @map("movement_id")
+  branchId      Int      @map("branch_id")
+  ingredientId  Int      @map("ingredient_id")
+  employeeId    Int      @map("employee_id")
+  movementType  String   @map("movement_type")
+  quantity      Decimal  @db.Decimal(12, 3)
+  referenceType String?  @map("reference_type")
+  referenceId   Int?     @map("reference_id")
+  note          String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  branch     Branch     @relation(fields: [branchId], references: [id])
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+  employee   Employee   @relation(fields: [employeeId], references: [id])
+
+  @@index([branchId, ingredientId, createdAt])
+  @@map("stock_movement")
+}

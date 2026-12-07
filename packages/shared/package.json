@@ -1,0 +1,19 @@
+{
+  "name": "@restaurant-hub/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Types dùng chung giữa api và web (type-only, không có runtime code)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.2"
+  }
+}

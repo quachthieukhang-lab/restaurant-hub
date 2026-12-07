@@ -1,0 +1,19 @@
+{
+  "name": "restaurant-hub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Restaurant Hub - NestJS API + Next.js web (pnpm monorepo)",
+  "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter \"./apps/*\" dev",
+    "dev:api": "pnpm --filter @restaurant-hub/api dev",
+    "dev:web": "pnpm --filter @restaurant-hub/web dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}
